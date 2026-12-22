@@ -72,11 +72,13 @@ function longestPalindrome(buf: Buffer, start: number, end: number): number {
 function solve(data: Buffer): string {
   const answers: string[] = [];
   let lineStart = 0;
-  for (let i = 0; i < data.length; i++) {
-    if (data[i] === 0x0a) {
-      answers.push(String(longestPalindrome(data, lineStart, i)));
-      lineStart = i + 1;
-    }
+  // indexOf scans in native code; a byte-at-a-time JS loop over lines of
+  // up to 5,000 characters is pure overhead next to Manacher itself.
+  for (;;) {
+    const lf = data.indexOf(0x0a, lineStart);
+    if (lf === -1) break;
+    answers.push(String(longestPalindrome(data, lineStart, lf)));
+    lineStart = lf + 1;
   }
   // Per contract the file ends with LF, so lineStart === data.length here
   // and the empty piece after the final LF is not a line. If a local file
@@ -88,18 +90,22 @@ function solve(data: Buffer): string {
 }
 
 function main(): void {
+  // The grader mounts /input and /output; grade-local's process driver
+  // hands the same directories over as environment variables instead.
+  const inputDir = process.env.MAKEFUN_INPUT_DIR || "/input";
+  const outputDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
   let inputName: string | undefined;
   try {
-    inputName = readdirSync("/input").find((name) => name.endsWith(".in"));
+    inputName = readdirSync(inputDir).find((name) => name.endsWith(".in"));
   } catch {
     inputName = undefined;
   }
 
   if (inputName !== undefined) {
-    const data = readFileSync(`/input/${inputName}`);
-    mkdirSync("/output", { recursive: true });
+    const data = readFileSync(`${inputDir}/${inputName}`);
+    mkdirSync(outputDir, { recursive: true });
     const outputName = inputName.slice(0, -".in".length) + ".out";
-    writeFileSync(`/output/${outputName}`, solve(data));
+    writeFileSync(`${outputDir}/${outputName}`, solve(data));
   } else {
     const data = readFileSync(0);
     process.stdout.write(solve(data));
